@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bengaluru Weather App</title>
+
+    <!-- ============================================
+         CSS STYLES
+         All styling is contained within this <style> tag.
+         No external CSS files needed!
+    ============================================ -->
+    <style>
+        /* 
+         * Reset default browser styles
+         * This ensures consistent appearance across different browsers
+         */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        /*
+         * Body styling
+         * - Uses flexbox to center the weather card
+         * - Gradient background changes based on temperature (set via JS)
+         * - transition for smooth color changes
+         */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #74ebd5 0%, #acb6e5 100%);
+            transition: background 0.8s ease;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        /*
+         * Weather Card Container
+         * - White background with slight transparency
+         * - Rounded corners and shadow for depth
+         * - Centered text alignment
+         */
+        .weather-card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.2);
+            max-width: 350px;
+            width: 100%;
+            text-align: center;
+        }
+
+        /*
+         * City name styling
+         * - Large, bold text
+         * - Dark gray color for readability
+         */
+        .city-name {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 5px;
+        }
+
+        /*
+         * Country name - smaller, lighter text
+         */
+        .country {
+            font-size: 1rem;
+            color: #888;
+            margin-bottom: 20px;
+        }
+
+        /*
+         * Weather emoji/icon
+         * - Very large size for visual impact
+         */
+        .weather-icon {
+            font-size: 5rem;
+            margin: 20px 0;
+        }
+
+        /*
+         * Temperature display
+         * - Extra large and bold
+         * - The main focal point of the card
+         */
+        .temperature {
+            font-size: 4rem;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        /*
+         * Weather description (e.g., "Clear sky", "Rainy")
+         */
+        .description {
+            font-size: 1.3rem;
+            color: #666;
+            text-transform: capitalize;
+            margin-bottom: 20px;
+        }
+
+        /*
+         * Loading state styling
+         * - Hidden by default (display: none)
+         * - Shows a spinning animation
+         */
+        .loading {
+            display: none;
+            padding: 40px;
+        }
+
+        /* When loading is active, show it */
+        .loading.show {
+            display: block;
+        }
+
+        /*
+         * Spinner animation
+         * - Circle with one colored edge
+         * - Rotates continuously
+         */
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid #e0e0e0;
+            border-top-color: #74ebd5;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        /* Keyframe animation for the spinner rotation */
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /*
+         * Error message styling
+         * - Red background and text
+         * - Hidden by default
+         */
+        .error {
+            display: none;
+            background: #ffebee;
+            color: #c62828;
+            padding: 20px;
+            border-radius: 10px;
+            margin-top: 20px;
+        }
+
+        /* When error is active, show it */
+        .error.show {
+            display: block;
+        }
+
+        /*
+         * Weather info container
+         * - Hidden by default until data loads
+         */
+        .weather-info {
+            display: none;
+        }
+
+        /* When weather info is ready, show it */
+        .weather-info.show {
+            display: block;
+        }
+
+        /*
+         * Last updated timestamp
+         * - Small, light text at the bottom
+         */
+        .updated {
+            font-size: 0.8rem;
+            color: #aaa;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ============================================
+         HTML STRUCTURE
+         A simple card layout with:
+         - Loading spinner (shown while fetching)
+         - Error message (shown if fetch fails)
+         - Weather info (shown on success)
+    ============================================ -->
+    <div class="weather-card">
+        
+        <!-- Loading state: shown while waiting for API response -->
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Loading weather...</p>
+        </div>
+
+        <!-- Error message: shown if something goes wrong -->
+        <div class="error" id="error"></div>
+
+        <!-- Weather information: shown when data is loaded successfully -->
+        <div class="weather-info" id="weatherInfo">
+            <!-- City and country name -->
+            <div class="city-name">Bengaluru</div>
+            <div class="country">India</div>
+            
+            <!-- Weather emoji (sun, cloud, rain, etc.) -->
+            <div class="weather-icon" id="weatherIcon">☀️</div>
+            
+            <!-- Current temperature in Celsius -->
+            <div class="temperature" id="temperature">--°C</div>
+            
+            <!-- Weather description (Clear sky, Rainy, etc.) -->
+            <div class="description" id="description">Loading...</div>
+            
+            <!-- Timestamp showing when data was last updated -->
+            <div class="updated" id="updated"></div>
+        </div>
+    </div>
+
+    <!-- ============================================
+         JAVASCRIPT
+         This script:
+         1. Defines weather codes and their meanings
+         2. Fetches weather data from Open-Meteo API
+         3. Updates the page with the weather info
+         4. Handles any errors that might occur
+    ============================================ -->
+    <script>
+        // ============================================
+        // STEP 1: Define Bengaluru's coordinates
+        // ============================================
+        // Latitude and longitude for Bengaluru, India
+        // These are fixed values - no need for geocoding!
+        const BENGALURU_LAT = 12.9716;
+        const BENGALURU_LON = 77.5946;
+
+        // ============================================
+        // STEP 2: Map weather codes to emojis
+        // ============================================
+        // Open-Meteo returns a "weather_code" number.
+        // We use this object to convert codes to emojis.
+        // See: https://open-meteo.com/en/docs for all codes
+        const weatherEmojis = {
+            0: '☀️',      // Clear sky
+            1: '🌤️',     // Mainly clear
+            2: '⛅',      // Partly cloudy
+            3: '☁️',      // Overcast (fully cloudy)
+            45: '🌫️',    // Foggy
+            48: '🌫️',    // Depositing rime fog
+            51: '🌧️',    // Light drizzle
+            53: '🌧️',    // Moderate drizzle
+            55: '🌧️',    // Dense drizzle
+            56: '🌧️',    // Freezing drizzle
+            57: '🌧️',    // Dense freezing drizzle
+            61: '🌧️',    // Slight rain
+            63: '🌧️',    // Moderate rain
+            65: '🌧️',    // Heavy rain
+            66: '🌧️',    // Freezing rain
+            67: '🌧️',    // Heavy freezing rain
+            71: '🌨️',    // Slight snow
+            73: '🌨️',    // Moderate snow
+            75: '🌨️',    // Heavy snow
+            77: '🌨️',    // Snow grains
+            80: '🌦️',    // Slight rain showers
+            81: '🌦️',    // Moderate rain showers
+            82: '🌦️',    // Violent rain showers
+            85: '🌨️',    // Slight snow showers
+            86: '🌨️',    // Heavy snow showers
+            95: '⛈️',    // Thunderstorm
+            96: '⛈️',    // Thunderstorm with slight hail
+            99: '⛈️'     // Thunderstorm with heavy hail
+        };
+
+        // ============================================
+        // STEP 3: Map weather codes to descriptions
+        // ============================================
+        // Human-readable descriptions for each weather code
+        const weatherDescriptions = {
+            0: 'Clear sky',
+            1: 'Mainly clear',
+            2: 'Partly cloudy',
+            3: 'Overcast',
+            45: 'Foggy',
+            48: 'Foggy',
+            51: 'Light drizzle',
+            53: 'Drizzle',
+            55: 'Dense drizzle',
+            56: 'Freezing drizzle',
+            57: 'Freezing drizzle',
+            61: 'Light rain',
+            63: 'Rainy',
+            65: 'Heavy rain',
+            66: 'Freezing rain',
+            67: 'Freezing rain',
+            71: 'Light snow',
+            73: 'Snowy',
+            75: 'Heavy snow',
+            77: 'Snow grains',
+            80: 'Light showers',
+            81: 'Showers',
+            82: 'Heavy showers',
+            85: 'Light snow showers',
+            86: 'Heavy snow showers',
+            95: 'Thunderstorm',
+            96: 'Thunderstorm with hail',
+            99: 'Severe thunderstorm'
+        };
+
+        // ============================================
+        // STEP 4: Get references to HTML elements
+        // ============================================
+        // We use document.getElementById() to get elements
+        // so we can update them later with weather data
+        const loadingDiv = document.getElementById('loading');
+        const errorDiv = document.getElementById('error');
+        const weatherInfoDiv = document.getElementById('weatherInfo');
+        const weatherIconEl = document.getElementById('weatherIcon');
+        const temperatureEl = document.getElementById('temperature');
+        const descriptionEl = document.getElementById('description');
+        const updatedEl = document.getElementById('updated');
+
+        // ============================================
+        // STEP 5: Helper function to show loading state
+        // ============================================
+        function showLoading() {
+            // Add 'show' class to loading div to make it visible
+            loadingDiv.classList.add('show');
+            // Hide weather info and error while loading
+            weatherInfoDiv.classList.remove('show');
+            errorDiv.classList.remove('show');
+        }
+
+        // ============================================
+        // STEP 6: Helper function to show error message
+        // ============================================
+        // ============================================
+        // Helper: Get background gradient based on temperature
+        // ============================================
+        // Cool colors (blues, purples) for low temps
+        // Warm colors (oranges, reds) for high temps
+        function getBackgroundForTemp(temp) {
+            if (temp <= 0) {
+                return 'linear-gradient(135deg, #4facfe 0%, #00f2fe 50%, #667eea 100%)';      // Ice blue
+            }
+            if (temp <= 10) {
+                return 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';                   // Cool purple
+            }
+            if (temp <= 18) {
+                return 'linear-gradient(135deg, #74ebd5 0%, #acb6e5 100%)';                  // Mild teal
+            }
+            if (temp <= 25) {
+                return 'linear-gradient(135deg, #a8edea 0%, #fed6e3 100%)';                  // Soft pastel
+            }
+            if (temp <= 30) {
+                return 'linear-gradient(135deg, #f6d365 0%, #fda085 100%)';                  // Warm sunset
+            }
+            return 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)';                      // Hot pink-red
+        }
+
+        function showError(message) {
+            // Hide loading spinner
+            loadingDiv.classList.remove('show');
+            // Set the error message text
+            errorDiv.textContent = message;
+            // Show the error div
+            errorDiv.classList.add('show');
+            // Hide weather info
+            weatherInfoDiv.classList.remove('show');
+        }
+
+        // ============================================
+        // STEP 7: Helper function to display weather
+        // ============================================
+        function displayWeather(data) {
+            // Log the raw API response for debugging
+            // Open browser console (F12) to see this output
+            console.log('API Response:', data);
+
+            // ============================================
+            // Validate that the response has expected data
+            // ============================================
+            // The API returns JSON in this structure:
+            // {
+            //   "current": {
+            //     "time": "2026-01-30T15:15",
+            //     "interval": 900,
+            //     "temperature_2m": 27.9,    <-- Temperature in Celsius
+            //     "weather_code": 0           <-- WMO weather code
+            //   },
+            //   "current_units": {
+            //     "temperature_2m": "°C",
+            //     "weather_code": "wmo code"
+            //   }
+            // }
+            
+            // Check if 'current' object exists in response
+            if (!data || !data.current) {
+                showError('Invalid response from weather API. Please try again.');
+                console.error('Missing "current" object in API response:', data);
+                return;
+            }
+
+            // ============================================
+            // Extract temperature from response
+            // ============================================
+            // Field name: "temperature_2m" (temperature at 2 meters above ground)
+            // Value is already in Celsius (no conversion needed)
+            const temperatureValue = data.current.temperature_2m;
+            
+            // Check if temperature exists and is a valid number
+            if (temperatureValue === undefined || temperatureValue === null) {
+                showError('Temperature data not available.');
+                console.error('Missing temperature_2m in response:', data.current);
+                return;
+            }
+
+            // Round to whole number (e.g., 27.9 → 28)
+            const temperature = Math.round(temperatureValue);
+            console.log('Temperature:', temperatureValue, '→ rounded to:', temperature);
+
+            // ============================================
+            // Extract weather code from response
+            // ============================================
+            // Field name: "weather_code" (WMO standard weather code)
+            // See: https://open-meteo.com/en/docs for code meanings
+            const weatherCode = data.current.weather_code;
+            console.log('Weather Code:', weatherCode);
+
+            // Look up the emoji for this weather code
+            // If code not found in our mapping, use thermometer emoji
+            const emoji = weatherEmojis[weatherCode] !== undefined 
+                ? weatherEmojis[weatherCode] 
+                : '🌡️';
+
+            // Look up the description for this weather code
+            // If code not found in our mapping, show "Unknown"
+            const description = weatherDescriptions[weatherCode] !== undefined 
+                ? weatherDescriptions[weatherCode] 
+                : 'Unknown weather';
+
+            console.log('Mapped to:', emoji, description);
+
+            // ============================================
+            // Update the HTML elements with weather data
+            // ============================================
+            // Hide loading spinner
+            loadingDiv.classList.remove('show');
+            // Hide any previous error
+            errorDiv.classList.remove('show');
+            // Show the weather info section
+            weatherInfoDiv.classList.add('show');
+
+            // Set the weather icon emoji
+            weatherIconEl.textContent = emoji;
+            
+            // Set the temperature with °C unit
+            temperatureEl.textContent = `${temperature}°C`;
+            
+            // Set the weather description
+            descriptionEl.textContent = description;
+
+            // Show when the data was last updated (local time)
+            const now = new Date();
+            updatedEl.textContent = `Last updated: ${now.toLocaleTimeString()}`;
+
+            // Update background based on temperature (cool → warm)
+            document.body.style.background = getBackgroundForTemp(temperature);
+        }
+
+        // ============================================
+        // STEP 8: Main function to fetch weather data
+        // ============================================
+        async function fetchWeather() {
+            // Show loading state while we fetch data
+            showLoading();
+
+            // ============================================
+            // Build the Open-Meteo API URL
+            // ============================================
+            // API Endpoint: https://api.open-meteo.com/v1/forecast
+            // 
+            // Query Parameters:
+            // - latitude: 12.9716 (Bengaluru's latitude)
+            // - longitude: 77.5946 (Bengaluru's longitude)
+            // - current: Comma-separated list of current weather variables
+            //   - temperature_2m: Temperature at 2 meters height (in Celsius)
+            //   - weather_code: WMO weather interpretation code
+            // - timezone: "auto" lets API detect timezone from coordinates
+            //
+            // No API key required! Open-Meteo is completely free.
+            const apiUrl = `https://api.open-meteo.com/v1/forecast?latitude=${BENGALURU_LAT}&longitude=${BENGALURU_LON}&current=temperature_2m,weather_code&timezone=auto`;
+
+            // Log the URL for debugging (check browser console with F12)
+            console.log('Fetching weather from:', apiUrl);
+
+            try {
+                // ============================================
+                // Make the API request using fetch()
+                // ============================================
+                // fetch() is a built-in browser function for HTTP requests
+                // It returns a Promise, so we use 'await' to wait for it
+                const response = await fetch(apiUrl);
+
+                // Log the response status
+                console.log('Response status:', response.status, response.statusText);
+
+                // Check if the response was successful (status 200-299)
+                // response.ok is true for status codes 200-299
+                if (!response.ok) {
+                    // If status is not OK, throw an error with details
+                    throw new Error(`HTTP error! Status: ${response.status} ${response.statusText}`);
+                }
+
+                // ============================================
+                // Parse the JSON response
+                // ============================================
+                // The response body is JSON text, we need to parse it
+                // response.json() also returns a Promise, so we await it
+                const data = await response.json();
+
+                // The API returns data in this structure:
+                // {
+                //   "latitude": 13.0,
+                //   "longitude": 77.625,
+                //   "timezone": "Asia/Kolkata",
+                //   "current_units": {
+                //     "temperature_2m": "°C",
+                //     "weather_code": "wmo code"
+                //   },
+                //   "current": {
+                //     "time": "2026-01-30T15:15",
+                //     "temperature_2m": 27.9,      <-- We use this
+                //     "weather_code": 0            <-- And this
+                //   }
+                // }
+
+                // Pass the data to our display function
+                displayWeather(data);
+
+            } catch (error) {
+                // ============================================
+                // Handle any errors that occurred
+                // ============================================
+                // This catch block handles:
+                // - Network errors (no internet, server down)
+                // - JSON parsing errors (invalid response)
+                // - Any error we threw above
+                
+                // Log the full error for debugging
+                console.error('Error fetching weather:', error);
+                
+                // Show a user-friendly error message
+                // Don't show technical details to the user
+                showError('Oops! Could not load weather data. Please check your internet connection and try again.');
+            }
+        }
+
+        // ============================================
+        // STEP 9: Load weather when page opens
+        // ============================================
+        // Call our fetch function immediately when the script runs
+        // This means weather loads automatically on page load!
+        fetchWeather();
+    </script>
+
+</body>
+</html>
